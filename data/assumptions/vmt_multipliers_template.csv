@@ -1,0 +1,6 @@
+class,annual_miles_multiplier,notes
+Gasoline,1.0,Set to 1.0 as the reference class unless evidence suggests otherwise.
+Diesel,1.1,Placeholder example only; replace with EMFAC/NHTS evidence if diesel vehicles drive more.
+Hybrid,1.05,Placeholder example only; replace with NHTS/other evidence.
+Battery Electric,0.9,Placeholder example only; replace with EMFAC/NHTS evidence.
+Other,1.0,Placeholder example only.
