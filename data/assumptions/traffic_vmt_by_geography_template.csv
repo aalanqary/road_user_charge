@@ -1,0 +1,4 @@
+geography_id,geography_type,dvmt,annual_vmt,source,notes
+90001,ZIP,,,Tracking California bulk/aggregate export or Caltrans fallback,Use either dvmt/daily_vmt or annual_vmt/avmt. ZIP IDs must be five digits.
+94110,ZIP,,,,
+95814,ZIP,,,,

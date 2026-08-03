@@ -1,0 +1,56 @@
+# Local Python environments
+.venv/
+venv/
+env/
+ENV/
+
+# Local environment / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.credentials
+credentials.json
+token.json
+secrets.*
+
+# Python caches and build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+
+# OS/editor noise
+.DS_Store
+.matplotlib-cache/
+.vscode/
+.idea/
+
+# Local/generated data products
+figures/
+data/raw/
+data/processed/
+outputs/
+!reports/figures/
+!reports/figures/**
+
+# Local detailed draft archive; public docs live in docs/weekly/
+docs/archive/
+
+# Local report drafts and generated report archives
+reports/archive/
+
+# Temporary exports
+*.tmp
+*.bak
+~$*
