@@ -70,6 +70,17 @@ def projected_calendar_inputs(
     del fleet  # Fleet is retained in the signature for future method support.
     total_vmt_by_year = vmt.groupby("year")["total_vmt"].first()
     tax_history = _tax_history(tax)
+    use_class_vmt_distribution = "estimated_vmt" in vmt.columns
+    use_emfac_distribution = (
+        use_class_vmt_distribution
+        and (
+            "emfac_source" in vmt.columns
+            or (
+                "method" in vmt.columns
+                and vmt["method"].astype(str).str.contains("emfac", case=False, na=False).any()
+            )
+        )
+    )
 
     rows = []
     tax_rows = []
@@ -77,17 +88,56 @@ def projected_calendar_inputs(
         total_vmt = linear_forecast(total_vmt_by_year, year)
 
         class_counts = {}
+        class_vmt = {}
         for vehicle_class in CLASS_ORDER:
-            class_series = (
-                vmt[vmt["class"].eq(vehicle_class)]
-                .set_index("year")["vehicle_count"]
-                .sort_index()
-            )
-            class_counts[vehicle_class] = linear_forecast(class_series, year)
+            class_rows = vmt[vmt["class"].eq(vehicle_class)].sort_values("year")
+            class_count_series = class_rows.set_index("year")["vehicle_count"].sort_index()
+            class_counts[vehicle_class] = linear_forecast(class_count_series, year)
+            if use_class_vmt_distribution:
+                class_share_series = (
+                    class_rows.assign(
+                        class_vmt_share=np.where(
+                            class_rows["total_vmt"] > 0,
+                            class_rows["estimated_vmt"] / class_rows["total_vmt"],
+                            0.0,
+                        )
+                    )
+                    .set_index("year")["class_vmt_share"]
+                    .sort_index()
+                )
+                class_vmt[vehicle_class] = linear_forecast(class_share_series, year)
 
-        count_total = sum(class_counts.values())
+        if use_class_vmt_distribution:
+            class_vmt_total = sum(class_vmt.values())
+            class_shares = {
+                vehicle_class: class_vmt[vehicle_class] / class_vmt_total if class_vmt_total else 0.0
+                for vehicle_class in CLASS_ORDER
+            }
+            if use_emfac_distribution:
+                method = "emfac_inventory_class_vmt"
+                projection_note = (
+                    "CARB EMFAC inventory class VMT shares are used as the main class distribution model; "
+                    "missing/future years use a linear share trend normalized to the statewide VMT control."
+                )
+            else:
+                method = "projected_class_vmt_share"
+                projection_note = (
+                    "Processed class VMT shares are used for class distribution; missing/future years use "
+                    "a linear share trend normalized to the statewide VMT control."
+                )
+        else:
+            count_total = sum(class_counts.values())
+            class_shares = {
+                vehicle_class: class_counts[vehicle_class] / count_total if count_total else 0.0
+                for vehicle_class in CLASS_ORDER
+            }
+            method = "projected_vehicle_share"
+            projection_note = (
+                "Observed/processed value used when available; otherwise linear trend extrapolation."
+            )
+
         for vehicle_class, count in class_counts.items():
-            share = count / count_total if count_total else 0.0
+            share = class_shares[vehicle_class]
             estimated_vmt = total_vmt * share
             rows.append(
                 {
@@ -97,11 +147,9 @@ def projected_calendar_inputs(
                     "vehicle_share": share,
                     "estimated_vmt": estimated_vmt,
                     "annual_miles_per_vehicle": estimated_vmt / count if count else 0.0,
-                    "method": "projected_vehicle_share",
+                    "method": method,
                     "total_vmt": total_vmt,
-                    "projection_note": (
-                        "Observed/processed value used when available; otherwise linear trend extrapolation."
-                    ),
+                    "projection_note": projection_note,
                 }
             )
 
