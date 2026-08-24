@@ -24,6 +24,8 @@ import numpy as np
 import pandas as pd
 import requests
 
+from src.ruc_model.emfac import find_default_emfac_inventory_path
+
 
 OUT_DIR = Path("data/processed")
 ASSUMPTION_DIR = Path("data/assumptions")
@@ -792,7 +794,10 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--emfac-vmt-csv",
-        help="Optional EMFAC-style CSV with year, class/fuel, and vmt columns.",
+        help=(
+            "Optional EMFAC-style CSV with year, class/fuel, and vmt columns. "
+            "Defaults to a real data/raw/emfac_vmt_export*.csv when present."
+        ),
     )
     parser.add_argument(
         "--emfac-vmt-unit",
@@ -866,7 +871,11 @@ def main() -> None:
         observed_revenue = fetch_observed_cdtfa_revenue()
 
     print("Loading optional VMT refinements...")
-    emfac_vmt = load_optional_emfac_vmt(args.emfac_vmt_csv, years, args.emfac_vmt_unit)
+    emfac_vmt_csv = args.emfac_vmt_csv
+    if emfac_vmt_csv is None:
+        default_emfac_path = find_default_emfac_inventory_path()
+        emfac_vmt_csv = str(default_emfac_path) if default_emfac_path else None
+    emfac_vmt = load_optional_emfac_vmt(emfac_vmt_csv, years, args.emfac_vmt_unit)
     multipliers = load_optional_multipliers(args.vmt_multipliers_csv)
     print("Estimating VMT by class...")
     vmt = build_vmt_by_class(fleet, statewide_vmt, emfac_vmt=emfac_vmt, multipliers=multipliers)

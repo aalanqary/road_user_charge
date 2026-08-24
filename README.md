@@ -5,7 +5,7 @@ This repository contains a reproducible first-pass data pipeline for analyzing a
 The core modeling chain is:
 
 ```text
-VMT by class -> fuel efficiency -> gasoline gallons -> gas-tax revenue -> RUC cents per mile
+EMFAC inventory VMT by class -> fuel efficiency -> gasoline gallons -> gas-tax revenue -> RUC cents per mile
 ```
 
 The reusable model is organized around four questions:
@@ -23,7 +23,7 @@ The reusable model is organized around four questions:
 - Current modeled gasoline-tax revenue.
 - Revenue gaps from electrification and higher fuel efficiency.
 - RUC scenarios such as all-vehicle, BEV-only, BEV + hybrid, non-gasoline class, and full gas-tax replacement.
-- VMT methods including a vehicle-share baseline, CARB EMFAC statewide class VMT, county spatial VMT, grid spatial VMT, and mileage multiplier sensitivity.
+- VMT methods including the main CARB EMFAC statewide class VMT model, a vehicle-share fallback, county spatial VMT, grid spatial VMT, and mileage multiplier sensitivity.
 
 ## Public Repository Layout
 
@@ -73,6 +73,18 @@ Run the main offline task pipeline:
 .venv/bin/python ruc_task_pipeline.py --offline
 ```
 
+To make CARB EMFAC the main VMT class distribution model, export annual inventory activity from the EMFAC emissions-inventory tool with `Calendar Year`, `Fuel` or class, and `Total VMT`/`VMT`, then save it as:
+
+```text
+data/raw/emfac_vmt_export.csv
+```
+
+The pipeline and reusable runner will auto-detect that file. You can also pass it explicitly:
+
+```bash
+.venv/bin/python ruc_task_pipeline.py --emfac-vmt-csv data/raw/emfac_vmt_export.csv
+```
+
 Generate the summary report:
 
 ```bash
@@ -110,7 +122,7 @@ First make sure the processed base inputs exist:
 Then run one of these:
 
 ```bash
-# One calendar year
+# One calendar year, using EMFAC class VMT distribution when available
 .venv/bin/python run_ruc_model.py --period 2026 --period-type calendar --target all_ice
 
 # Historical fiscal year
@@ -137,6 +149,8 @@ outputs/<period-type>_<period>/
 ```
 
 Historical processed values are used when available. Future years are projected with a simple linear trend for statewide VMT, fleet counts/shares, and tax rates. Fuel efficiency stays at the latest available class-level value unless you update the efficiency input.
+
+By default, `run_ruc_model.py` uses the EMFAC inventory VMT class distribution when `data/raw/emfac_vmt_export.csv` or `data/raw/emfac_vmt_export_by_fuel.csv` exists. Future class distributions are projected from EMFAC class VMT shares and normalized back to the statewide VMT control. Use `--vmt-model vehicle-share` only when you intentionally want the older DMV vehicle-count share fallback.
 
 ## Test The Model
 

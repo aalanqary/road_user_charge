@@ -39,6 +39,29 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Optional output directory. Defaults to outputs/<period-type>_<period>.",
     )
+    parser.add_argument(
+        "--vmt-model",
+        choices=["emfac", "vehicle-share"],
+        default="emfac",
+        help=(
+            "Class distribution model. Default 'emfac' uses a CARB EMFAC inventory VMT export "
+            "when available and falls back to processed vehicle-share inputs otherwise."
+        ),
+    )
+    parser.add_argument(
+        "--emfac-vmt-csv",
+        default=None,
+        help=(
+            "Optional CARB EMFAC emissions-inventory CSV with year, fuel/class, and Total VMT/VMT. "
+            "Defaults to data/raw/emfac_vmt_export.csv or data/raw/emfac_vmt_export_by_fuel.csv if present."
+        ),
+    )
+    parser.add_argument(
+        "--emfac-vmt-unit",
+        choices=["auto", "day", "year"],
+        default="auto",
+        help="Unit for the EMFAC VMT activity column. Auto treats Total VMT/VMT as annual unless the column says day/daily.",
+    )
     return parser.parse_args()
 
 
@@ -47,7 +70,11 @@ def main() -> None:
     years = period_years(args.period)
     out_dir = Path(args.output_dir) if args.output_dir else OUTPUT_DIR / f"{args.period_type}_{args.period}"
 
-    vmt, fleet, tax, efficiency = load_model_inputs()
+    vmt, fleet, tax, efficiency = load_model_inputs(
+        emfac_vmt_csv=args.emfac_vmt_csv,
+        prefer_emfac=args.vmt_model == "emfac",
+        emfac_vmt_unit=args.emfac_vmt_unit,
+    )
     calendar_vmt, calendar_tax = projected_calendar_inputs(years, vmt, fleet, tax)
     period_vmt, period_tax = collapse_to_period(calendar_vmt, calendar_tax, args.period, args.period_type)
 

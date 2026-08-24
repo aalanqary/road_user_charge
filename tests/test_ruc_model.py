@@ -7,6 +7,7 @@ import pandas as pd
 
 from src.ruc_model.baseline_revenue import compute_all_ice_baseline
 from src.ruc_model.current_revenue import compute_current_revenue
+from src.ruc_model.emfac import apply_emfac_inventory_distribution, load_emfac_inventory_vmt
 from src.ruc_model.periods import parse_period, period_years
 from src.ruc_model.projections import linear_forecast
 from src.ruc_model.ruc_rates import compute_ruc_rates
@@ -150,6 +151,64 @@ class RucModelTests(unittest.TestCase):
             ]
         ), calendar_tax, "2020-2021", "fiscal")
         self.assertAlmostEqual(period_tax["state_gas_tax_per_gal"], 0.4985)
+
+    def test_emfac_inventory_distribution_becomes_main_vmt_model(self) -> None:
+        vmt = pd.DataFrame(
+            [
+                {"year": 2026, "class": vehicle_class, "vehicle_count": count, "total_vmt": 1000.0}
+                for vehicle_class, count in [
+                    ("Gasoline", 80),
+                    ("Diesel", 5),
+                    ("Hybrid", 8),
+                    ("Battery Electric", 4),
+                    ("Other", 3),
+                ]
+            ]
+        )
+        fleet = vmt.assign(vehicle_share=lambda df: df["vehicle_count"] / df["vehicle_count"].sum())
+        emfac = pd.DataFrame(
+            [
+                {"year": 2026, "class": "Gasoline", "emfac_vmt_raw": 400.0, "emfac_vmt_total": 1000.0, "emfac_vmt_share": 0.40, "method": "emfac_inventory_year", "emfac_source": "test"},
+                {"year": 2026, "class": "Diesel", "emfac_vmt_raw": 300.0, "emfac_vmt_total": 1000.0, "emfac_vmt_share": 0.30, "method": "emfac_inventory_year", "emfac_source": "test"},
+                {"year": 2026, "class": "Hybrid", "emfac_vmt_raw": 100.0, "emfac_vmt_total": 1000.0, "emfac_vmt_share": 0.10, "method": "emfac_inventory_year", "emfac_source": "test"},
+                {"year": 2026, "class": "Battery Electric", "emfac_vmt_raw": 150.0, "emfac_vmt_total": 1000.0, "emfac_vmt_share": 0.15, "method": "emfac_inventory_year", "emfac_source": "test"},
+                {"year": 2026, "class": "Other", "emfac_vmt_raw": 50.0, "emfac_vmt_total": 1000.0, "emfac_vmt_share": 0.05, "method": "emfac_inventory_year", "emfac_source": "test"},
+            ]
+        )
+        emfac_vmt = apply_emfac_inventory_distribution(vmt, fleet, emfac)
+        tax = pd.DataFrame(
+            [
+                {"year": 2026, "state_gas_tax_per_gal": 0.60, "federal_gas_tax_per_gal": 0.18, "combined_gas_tax_per_gal": 0.78, "state_diesel_tax_per_gal": 0.45, "federal_diesel_tax_per_gal": 0.24, "combined_diesel_tax_per_gal": 0.69},
+            ]
+        )
+        calendar_vmt, _ = projected_calendar_inputs([2026], emfac_vmt, fleet, tax)
+        lookup = calendar_vmt.set_index("class")
+        self.assertEqual(set(calendar_vmt["method"]), {"emfac_inventory_class_vmt"})
+        self.assertAlmostEqual(lookup.loc["Diesel", "estimated_vmt"], 300.0)
+        self.assertAlmostEqual(lookup.loc["Battery Electric", "estimated_vmt"], 150.0)
+        self.assertTrue(math.isclose(calendar_vmt["estimated_vmt"].sum(), 1000.0))
+
+    def test_load_emfac_inventory_vmt_normalizes_carb_fuel_export(self) -> None:
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as tmp:
+            path = f"{tmp}/emfac.csv"
+            pd.DataFrame(
+                [
+                    {"Calendar Year": 2026, "Fuel": "Gasoline", "Total VMT": 600.0},
+                    {"Calendar Year": 2026, "Fuel": "Plug-in Hybrid", "Total VMT": 50.0},
+                    {"Calendar Year": 2026, "Fuel": "Electricity", "Total VMT": 75.0},
+                    {"Calendar Year": 2026, "Fuel": "Natural Gas", "Total VMT": 25.0},
+                ]
+            ).to_csv(path, index=False)
+            emfac = load_emfac_inventory_vmt(path)
+
+        lookup = emfac.set_index("class")
+        self.assertAlmostEqual(lookup.loc["Gasoline", "emfac_vmt_raw"], 600.0)
+        self.assertAlmostEqual(lookup.loc["Hybrid", "emfac_vmt_raw"], 50.0)
+        self.assertAlmostEqual(lookup.loc["Battery Electric", "emfac_vmt_raw"], 75.0)
+        self.assertAlmostEqual(lookup.loc["Other", "emfac_vmt_raw"], 25.0)
+        self.assertAlmostEqual(emfac["emfac_vmt_share"].sum(), 1.0)
 
 
 if __name__ == "__main__":
